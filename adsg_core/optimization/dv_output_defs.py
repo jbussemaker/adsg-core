@@ -22,11 +22,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
+from __future__ import annotations
+
 import enum
 import random
-import openturns as ot
 from typing import *
 from adsg_core.graph.adsg_nodes import MetricNode, DesignVariableNode, ChoiceNode, InputParameterNode
+
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    import openturns as ot
 
 __all__ = ['DesVar', 'Direction', 'Objective', 'Constraint', 'InpParam']
 

@@ -5,7 +5,6 @@ import numpy as np
 from typing import *
 from adsg_core.optimization.assign_enc.matrix import *
 from dataclasses import dataclass
-from scipy.spatial import distance
 
 __all__ = ['DiscreteDV', 'DesignVector', 'PartialDesignVector', 'MatrixSelectMask', 'X_INACTIVE_VALUE',
            'IsActiveVector', 'EagerImputer', 'Encoder', 'EagerEncoder', 'filter_design_vectors', 'flatten_matrix',
@@ -234,10 +233,12 @@ class Encoder:
 
     @staticmethod
     def _calc_internal_dv_distance(arr: np.ndarray) -> np.ndarray:
+        from scipy.spatial import distance
         return distance.cdist(arr, arr, 'cityblock')  # Manhattan distance
 
     @staticmethod
     def _calc_internal_distance(arr: np.ndarray) -> np.ndarray:
+        from scipy.spatial import distance
         return distance.cdist(arr, arr, 'cityblock')  # Manhattan distance
 
     @staticmethod

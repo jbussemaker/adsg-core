@@ -31,8 +31,6 @@ from cached_property import cached_property
 from adsg_core.func_cache import cached_function, clear_func_cache
 from adsg_core.graph.adsg import DSGType
 from adsg_core.optimization.hierarchy import *
-from adsg_core.optimization.assign_enc.encoding import Encoder
-from adsg_core.optimization.assign_enc.selector import EncoderSelector
 from adsg_core.optimization.assign_enc.time_limiter import run_timeout
 from adsg_core.optimization.assign_enc.assignment_manager import AssignmentManagerBase
 from sb_arch_opt.uncertainty import EvaluationOutput, StochasticParameter, StochasticParameterSpace
@@ -614,6 +612,7 @@ class GraphProcessor:
         return int(np.prod(n_opts, dtype=float))
 
     def get_information_index(self, with_fixed=False) -> float:
+        from adsg_core.optimization.assign_enc.encoding import Encoder
         return Encoder.calc_information_index(self._get_dv_n_opts(with_fixed=with_fixed))
 
     @cached_function
@@ -1045,6 +1044,7 @@ class GraphProcessor:
         return graph_instance, used_values, is_active
 
     def _encode_connection_choice(self, connection_choice_node: ConnectionChoiceNode):
+        from adsg_core.optimization.assign_enc.selector import EncoderSelector
 
         # Get all nodes involved in the connection and their existence specifications
         settings, node_map, existence_map, all_conn_nodes = connection_choice_node.get_assignment_encoding_args(

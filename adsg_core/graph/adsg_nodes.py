@@ -22,16 +22,21 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
+from __future__ import annotations
+
 import math
 import copy
 import enum
 import itertools
 import numpy as np
-import openturns as ot
 from typing import *
 import networkx as nx
 from collections import OrderedDict
 from adsg_core.graph.graph_edges import *
+
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    import openturns as ot
 
 __all__ = ['DSGNode', 'ChoiceNode', 'SelectionChoiceNode', 'ConnectionChoiceNode', 'ConnectorNode', 'NamedNode',
            'ConnectorDegreeGroupingNode', 'DesignVariableNode', 'InputParameterNode', 'MetricNode', 'MetricType', 'EdgeType', 'EdgeTuple',
@@ -472,6 +477,7 @@ class InputParameterNode(DSGNode):
     @property
     def is_stochastic(self) -> bool:
         """A parameter is stochastic if its value is a distribution; any other value is a fixed number"""
+        import openturns as ot
         return isinstance(self.value, ot.DistributionImplementation)
 
     def get_export_title(self) -> str:

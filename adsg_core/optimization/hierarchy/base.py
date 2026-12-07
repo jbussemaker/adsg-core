@@ -28,7 +28,6 @@ from adsg_core.graph.adsg_nodes import *
 from adsg_core.graph.adsg import DSGType
 from adsg_core.graph.influence_matrix import *
 from cached_property import cached_property
-from adsg_core.optimization.assign_enc.encoding import Encoder
 from adsg_core.optimization.hierarchy.registry import SelChoiceEncoderType
 
 __all__ = ['Diag', 'OffDiag', 'StatusScenarios', 'SelectionChoiceScenarios',
@@ -112,6 +111,7 @@ class HierarchyAnalyzerBase:
 
     @cached_property
     def information_index(self) -> float:
+        from adsg_core.optimization.assign_enc.encoding import Encoder
         return Encoder.calc_information_index(self.n_opts)
 
     @cached_property
