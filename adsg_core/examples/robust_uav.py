@@ -28,7 +28,7 @@ import warnings
 from typing import *
 from adsg_core.graph.adsg_basic import *
 from adsg_core.graph.adsg_nodes import *
-from adsg_core.optimization.stochastic_evaluator import DSGStochasticEvaluator
+from adsg_core.optimization.evaluator import DSGEvaluator
 from sb_arch_opt.uncertainty import UQMethod, Mean, Margin, PolynomialChaos
 from sb_arch_opt.algo.pymoo_interface import plot
 from pymoo.optimize import minimize
@@ -53,7 +53,7 @@ class UAVOptionNode(NamedNode):
         return f'{self.decision} = {self.value}'
 
 
-class RobustUAVStochasticEvaluator(DSGStochasticEvaluator):
+class RobustUAVStochasticEvaluator(DSGEvaluator):
     """
     Robust design of a multirotor UAV, as an example of architecture optimization under uncertainty.
 
@@ -301,7 +301,7 @@ class RobustUAVStochasticEvaluator(DSGStochasticEvaluator):
     ### ROBUST EVALUATION ###
     #####################"""
 
-    def _evaluate_sample(self, dsg: DSGType, metric_nodes: List[MetricNode]) -> Dict[MetricNode, float]:
+    def _evaluate(self, dsg: DSGType, metric_nodes: List[MetricNode]) -> Dict[MetricNode, float]:
         """Evaluate one architecture for ONE realization of the uncertain parameters"""
         results = {}
         parameters = dsg.inp_param_values

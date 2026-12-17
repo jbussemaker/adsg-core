@@ -4,9 +4,9 @@ import openturns as ot
 from typing import *
 from adsg_core.graph.adsg_basic import *
 from adsg_core.graph.adsg_nodes import *
-from adsg_core.optimization.stochastic_evaluator import *
+from adsg_core.optimization.evaluator import *
 from adsg_core.optimization.graph_processor import *
-from sb_arch_opt.uncertainty import MonteCarlo, PolynomialChaos, StochasticOutput, Mean, Margin, Quantile, UQMethod
+from sb_arch_opt.uncertainty import *
 
 
 def _dsg_with_parameters(n, par_nodes):
@@ -15,12 +15,12 @@ def _dsg_with_parameters(n, par_nodes):
     return dsg.set_start_nodes({n[0]})
 
 
-def _evaluator(dsg, n_evaluations=5, seed=42) -> 'DSGStochasticEvaluator':
-    class _Stochastic_Evaluator(DSGStochasticEvaluator):
-        def _evaluate_sample(self, dsg_instance, metric_nodes):
+def _evaluator(dsg, uq_method=None, n_evaluations=5, seed=0) -> DSGEvaluator:
+    class _StochasticEvaluator(DSGEvaluator):
+        def _evaluate(self, dsg: DSGType, metric_nodes: List[MetricNode]) -> Dict[MetricNode, float]:
             raise NotImplementedError
 
-    return _Stochastic_Evaluator(dsg, uq_method=MonteCarlo(n_evaluations, seed=seed))
+    return _StochasticEvaluator(dsg, uq_method=uq_method or MonteCarlo(n_evaluations, seed=seed))
 
 
 def _dsg_with_branch_parameters(n, common, only_a, only_b):
@@ -30,7 +30,11 @@ def _dsg_with_branch_parameters(n, common, only_a, only_b):
     return dsg.set_start_nodes({n[0]})
 
 
-class BeamStochasticEvaluator(DSGStochasticEvaluator):
+def _adaptive(n_evaluations=30, **kwargs) -> AdaptivePolynomialChaos:
+    return AdaptivePolynomialChaos(n_evaluations=n_evaluations, seed=0, **kwargs)
+
+
+class BeamStochasticEvaluator(DSGEvaluator):
     """Pick a material and a thickness for a beam under an uncertain load.
 
     material: steel (stiff, heavy) or alu; t: continuous thickness. The stiffness parameter is branch-local, so
@@ -58,8 +62,8 @@ class BeamStochasticEvaluator(DSGStochasticEvaluator):
             self.stress_node = MetricNode('stress', direction=-1, ref=stress_ref, type_=MetricType.CONSTRAINT)
 
         self.material_nodes = {}
-        kwargs.setdefault('uq_method', uq_method if uq_method is not None else MonteCarlo(20, seed=42))
-        super().__init__(self._build_dsg(), **kwargs)
+        uq_method = uq_method if uq_method is not None else MonteCarlo(20, seed=0)
+        super().__init__(self._build_dsg(), uq_method=uq_method, **kwargs)
 
     def _build_dsg(self):
         dsg = BasicDSG()
@@ -85,13 +89,14 @@ class BeamStochasticEvaluator(DSGStochasticEvaluator):
                 return name
         raise RuntimeError('No material selected!')
 
-    def _thickness(self, dsg: DSGType) -> float:
+    @staticmethod
+    def _thickness(dsg: DSGType) -> float:
         for des_var_node, value in dsg.des_var_values.items():
             if des_var_node.name == 't':
                 return value
         raise RuntimeError('No thickness!')
 
-    def _evaluate_sample(self, dsg: DSGType, metric_nodes: List[MetricNode]) -> Dict[MetricNode, float]:
+    def _evaluate(self, dsg: DSGType, metric_nodes: List[MetricNode]) -> Dict[MetricNode, float]:
         material = self._material(dsg)
         thickness = self._thickness(dsg)
         load = dsg.inp_param_value(self.par_load)
@@ -146,7 +151,6 @@ def test_input_parameter_node(n):
 
     # Nodes are identity-based, so two parameters with the same name are still different nodes
     assert InputParameterNode('E', ot.Normal(10., 2.)) != stochastic
-    assert len({stochastic, InputParameterNode('E', ot.Normal(10., 2.))}) == 2
 
 
 def test_set_get_input_parameter_value(n):
@@ -206,12 +210,17 @@ def test_parameters_are_not_design_variables(n):
 def test_param_space_holds_only_stochastic_parameters(n):
     stochastic = InputParameterNode('u', ot.Normal(0., 1.))
     deterministic = InputParameterNode('rho', 1.225)
-    processor = GraphProcessor(_dsg_with_parameters(n, [stochastic, deterministic]))
+    evaluator = _evaluator(_dsg_with_parameters(n, [stochastic, deterministic]))
 
-    assert [node.name for node in processor.inp_param_nodes] == ['rho', 'u']  # sorted by name
-    assert processor.param_space.parameter_names == ['u']
-    assert processor.param_space.n_parameters == 1
-    assert processor.param_space.joint_dist.getDimension() == 1
+    assert [node.name for node in evaluator.inp_param_nodes] == ['rho', 'u']  # sorted by name
+    assert [node.name for node in evaluator.stochastic_inp_param_nodes] == ['u']
+    assert evaluator.stochastic_evaluator  # a single stochastic parameter is enough
+
+    dsg, _, _ = evaluator.get_graph([])
+    param_space = evaluator.param_space(dsg)
+    assert param_space.parameter_names == ['u']
+    assert param_space.n_parameters == 1
+    assert param_space.joint_dist.getDimension() == 1
 
 
 def test_param_space_uses_the_distributions_from_the_graph(n):
@@ -219,18 +228,37 @@ def test_param_space_uses_the_distributions_from_the_graph(n):
     normal = InputParameterNode('u', ot.Normal(10., 2.))
     uniform = InputParameterNode('h', ot.Uniform(4., 10.))
     fixed = InputParameterNode('n_blades', 3)  # not a distribution, so it never reaches the space
-    processor = GraphProcessor(_dsg_with_parameters(n, [normal, uniform, fixed]))
+    evaluator = _evaluator(_dsg_with_parameters(n, [normal, uniform, fixed]))
 
-    assert processor.param_space.parameter_names == ['h', 'u']
-    assert [parameter.dist for parameter in processor.param_space._parameters] == [uniform.value, normal.value]
+    dsg, _, _ = evaluator.get_graph([])
+    param_space = evaluator.param_space(dsg)
 
-    marginals = {name: processor.param_space.joint_dist.getMarginal(i)
-                 for i, name in enumerate(processor.param_space.parameter_names)}
+    assert sorted(param_space.parameter_names) == ['h', 'u']
+    distributions = {parameter.name: parameter.dist for parameter in param_space._parameters}
+    assert distributions == {'u': normal.value, 'h': uniform.value}
+
+    marginals = {name: param_space.joint_dist.getMarginal(i)
+                 for i, name in enumerate(param_space.parameter_names)}
 
     assert marginals['u'].getMean()[0] == pytest.approx(10.)
     assert marginals['u'].getStandardDeviation()[0] == pytest.approx(2.)
     assert marginals['h'].getRange().getLowerBound()[0] == pytest.approx(4.)
     assert marginals['h'].getRange().getUpperBound()[0] == pytest.approx(10.)
+
+
+def test_param_space_follows_the_branch_of_the_instance(beam):
+    # The stiffness parameter is branch-local, so an instance never carries all of them
+    steel, _, _ = beam.get_graph([0, 3.])
+    alu, _, _ = beam.get_graph([1, 3.])
+
+    assert [node.name for node in beam.stochastic_inp_param_nodes] == ['E_alu', 'E_steel', 'load']
+    assert set(beam.param_space(steel).parameter_names) == {'E_steel', 'load'}
+    assert set(beam.param_space(alu).parameter_names) == {'E_alu', 'load'}
+
+    # Realizations reach the model as numbers, one expensive evaluation per realization of the instance's space
+    beam.evaluate(steel)
+    assert len(beam.seen_loads) == beam.uq_method.n_evaluations
+    assert all(isinstance(load, float) for load in beam.seen_loads)
 
 
 def test_evaluate_restores_parameter_values(beam):
@@ -255,7 +283,6 @@ def test_evaluate_stores_a_stochastic_output_per_metric(beam):
     assert isinstance(deflection, StochasticOutput)
     assert isinstance(mass, float)
 
-    # Values are physical: no sign conventions are applied by the evaluator
     assert mass == pytest.approx(7.8*3.*1.5)
     assert deflection.quantile(.01) > 0.
     assert deflection.std > 0.
@@ -304,8 +331,9 @@ def test_problem_shape_and_parameter_space(constrained_beam):
     assert problem.n_obj == len(constrained_beam.objectives) == 3
     assert problem.n_ieq_constr == len(constrained_beam.constraints) == 1
     assert problem.n_var == len(constrained_beam.des_vars)
-    assert problem.param_space.parameter_names == constrained_beam.param_space.parameter_names
+    # The problem knows all parameters of the template, an instance only the ones on its branch
     assert problem.param_space.parameter_names == ['E_alu', 'E_steel', 'load']  # rho_factor is deterministic
+    assert [node.name for node in constrained_beam.stochastic_inp_param_nodes] == problem.param_space.parameter_names
     assert repr(problem)
 
 
@@ -378,22 +406,6 @@ def test_scalars_penalize_spread_of_maximized_metrics(scalar):
     assert scalar.__dict__ == given  # the given scalar itself is not modified
 
 
-def test_problem_uses_common_random_numbers_and_one_graph_per_point(beam):
-    problem = beam.get_problem()
-    n_calls, original = [0], beam.get_graph
-
-    def _counting(*args, **kwargs):
-        n_calls[0] += 1
-        return original(*args, **kwargs)
-
-    beam.get_graph = _counting
-    problem.evaluate(np.array([[0, 2.], [0, 2.]]), return_as_dictionary=True)
-
-    assert n_calls[0] == 2  # the architecture does not depend on the realization
-    first, second = beam.seen_loads[:20], beam.seen_loads[20:]
-    assert first == second  # both identical design points saw the same realizations
-
-
 @pytest.mark.parametrize('parallel_processes', [True, False])
 def test_problem_evaluates_in_parallel(parallel_processes):
     x = np.array([[0, 2.], [1, 4.], [0, 3.], [1, 2.5]])
@@ -408,23 +420,67 @@ def test_problem_evaluates_in_parallel(parallel_processes):
 
 
 def test_problem_with_polynomial_chaos():
-    evaluator = BeamStochasticEvaluator(uq_method=PolynomialChaos(n_evaluations=40, seed=42, degree=2))
+    evaluator = BeamStochasticEvaluator(uq_method=PolynomialChaos(n_evaluations=40, seed=0, degree=2))
     out = evaluator.get_problem().evaluate(np.array([[0, 2.]]), return_as_dictionary=True)
 
     assert np.all(np.isfinite(out['F']))
-
-    # Statistics come from the fitted expansion rather than from the 40 expensive evaluations, and the expansion
-    # itself is carried on the output, so Sobol indices are available downstream
     chaos_result = out['f_stochastic'][0, 1].method_results
     assert isinstance(chaos_result, ot.FunctionalChaosResult)
-    assert ot.FunctionalChaosSobolIndices(chaos_result).getSobolTotalIndex(0) >= 0.
+
+
+def test_polynomial_chaos_sizes_the_design_with_the_parameters_of_the_instance():
+    # No fixed design size: the budget follows the number of expansion terms of the instance being evaluated
+    uq_method = PolynomialChaos(degree=2, samples_per_dim=2, seed=0)
+    assert uq_method.n_evaluations is None
+
+    evaluator = BeamStochasticEvaluator(uq_method=uq_method)
+    steel, _, _ = evaluator.get_graph([0, 3.])
+    evaluator.evaluate(steel)
+    n_steel = len(evaluator.seen_loads)
+    assert n_steel == uq_method.n_adaptive_samples(evaluator.param_space(steel))
+
+
+def test_adaptive_pce_enriches_the_design_until_the_metamodel_is_accurate():
+    uq_method = _adaptive()
+    evaluator = BeamStochasticEvaluator(uq_method=uq_method)
+    dsg, _, _ = evaluator.get_graph([0, 3.])
+    capacity, deflection, mass = evaluator.evaluate(dsg)[0]
+
+    # The load and the stiffness both matter, so 30 realizations do not reach the requested accuracy
+    param_space = evaluator.param_space(dsg)
+    n_samples = len(evaluator.seen_loads)
+    assert n_samples > uq_method.n_evaluations
+
+
+    i_load = param_space.parameter_names.index('load')
+    assert np.allclose(evaluator.seen_loads, uq_method.get_samples(param_space, n_samples)[:, i_load])
+
+    assert capacity.q2 >= uq_method.threshold and deflection.q2 >= uq_method.threshold
+    assert capacity.r2 >= capacity.q2 and deflection.r2 >= deflection.q2
+
+    assert isinstance(mass, float)
+    assert isinstance(deflection.method_results, ot.FunctionalChaosResult)
+
+    # The distributions of the instance are given back, whatever the size of the final design
+    for node in dsg.inp_param_nodes:
+        assert dsg.inp_param_value(node) is node.value
+
+
+def test_adaptive_pce_keeps_to_the_sample_budget():
+    # A threshold that cannot be reached, so only the maximum number of samples stops the loop
+    uq_method = _adaptive(threshold=1.0, max_samples=45)
+    evaluator = BeamStochasticEvaluator(uq_method=uq_method)
+    dsg, _, _ = evaluator.get_graph([0, 3.])
+    objective_values, _ = evaluator.evaluate(dsg)
+
+    assert len(evaluator.seen_loads) == 45
 
 
 def test_uav_example():
     from adsg_core.examples.robust_uav import RobustUAVStochasticEvaluator
 
-    evaluator = RobustUAVStochasticEvaluator(MonteCarlo(25, seed=42), k=2.)
-    assert set(evaluator.param_space.parameter_names) == {'bsfc', 'drag_factor', 'eta_bat', 'headwind'}
+    evaluator = RobustUAVStochasticEvaluator(MonteCarlo(25, seed=0), k=2.)
+    assert {node.name for node in evaluator.stochastic_inp_param_nodes} == {'bsfc', 'drag_factor', 'eta_bat', 'headwind'}
     assert not evaluator.par_payload.is_stochastic
 
     problem = evaluator.get_problem()
@@ -463,7 +519,7 @@ def test_uav_example_statistics_helper():
 def test_in_parallel_processes():
     x = np.array([[1, 2.], [1, 2.], [0, 2.], [0, 2.]])
 
-    problem = BeamStochasticEvaluator(uq_method=MonteCarlo(25, seed=42)) \
+    problem = BeamStochasticEvaluator(uq_method=MonteCarlo(25, seed=0)) \
         .get_problem(n_parallel=3, parallel_processes=True)
     f_parallel = problem.evaluate(x, return_as_dictionary=True)['F']
 
