@@ -33,7 +33,6 @@ from adsg_core.graph.adsg import DSGType
 from adsg_core.optimization.hierarchy import *
 from adsg_core.optimization.assign_enc.time_limiter import run_timeout
 from adsg_core.optimization.assign_enc.assignment_manager import AssignmentManagerBase
-from sb_arch_opt.uncertainty import EvaluationOutput, StochasticParameter, StochasticParameterSpace
 
 __all__ = ['GraphProcessor', 'MetricType', 'SelChoiceEncoderType']
 
@@ -388,18 +387,8 @@ class GraphProcessor:
         return sorted(self.graph.get_nodes_by_type(InputParameterNode), key=lambda n: n.name)
 
     @cached_property
-    def param_space(self) -> StochasticParameterSpace:
-        """
-        Return a stochastic parameter space corresponding to all the parameters defined during initialization.
-        Handles both stochastic and deterministic parameters.
-        """
-        parameters = []
-        for parameter_node in self.inp_param_nodes:
-            if parameter_node.is_stochastic:
-                dist = parameter_node.value
-                parameters.append(StochasticParameter(parameter_node.name, dist, ref=parameter_node))
-
-        return StochasticParameterSpace(parameters)
+    def stochastic_param_nodes(self) -> List[InputParameterNode]:
+        return [node for node in self.inp_param_nodes if node.is_stochastic]
 
     @cached_property
     def metric_nodes(self) -> List[MetricNode]:
