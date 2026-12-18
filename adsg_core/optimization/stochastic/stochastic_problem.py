@@ -23,13 +23,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 import copy
-import warnings
 import numpy as np
 from typing import *
 from concurrent.futures import wait, ProcessPoolExecutor, ThreadPoolExecutor
-from adsg_core.optimization.stochastic_evaluator import  DSGStochasticEvaluator
 from adsg_core.optimization.problem import DSGDesignSpace
-from sb_arch_opt.uncertainty import Scalarization, StochasticParameterSpace, UQMethod, Margin, Quantile
+from adsg_core.optimization.evaluator import DSGEvaluator
+from sb_arch_opt.uncertainty import *
 from sb_arch_opt.stochastic_problem import StochasticArchOptProblem
 
 __all__ = ['DSGStochasticArchOptProblem', 'ADSGStochasticArchOptProblem']
@@ -48,29 +47,13 @@ class DSGStochasticArchOptProblem(StochasticArchOptProblem):
     run the parallel evaluations.
 
     Ensure SBArchOpt is installed with uncertainty package: `pip install sb-arch-opt[uncertainty]`
-
-    Example usage:
-
-    ```python
-    from pymoo.optimize import minimize
-    from sb_arch_opt.algo.pymoo_interface import get_nsga2
-
-    evaluator = ...  # Instance of DSGStochasticEvaluator
-
-    algorithm = get_nsga2(pop_size=100)
-    problem = DSGStochasticArchOptProblem(evaluator, param_space, uq_method)
-
-    result = minimize(problem, algorithm, termination=('n_eval', 500))
-    ```
     """
 
-    def __init__(self, evaluator: DSGStochasticEvaluator,
-                 param_space: StochasticParameterSpace,
+    def __init__(self, evaluator: DSGEvaluator,
                  uq_method: UQMethod,
                  obj_scalar: Optional[List[Scalarization]] = None,
                  constr_scalar: Optional[List[Scalarization]] = None,
                  n_parallel=None, parallel_processes=True):
-
         self.evaluator = evaluator
         self.n_parallel = n_parallel
         self.parallel_processes = parallel_processes
@@ -80,7 +63,14 @@ class DSGStochasticArchOptProblem(StochasticArchOptProblem):
 
         design_space = DSGDesignSpace(evaluator)
 
-        super().__init__(design_space, param_space=param_space, uq_method=uq_method, n_obj=n_obj, n_ieq_constr=n_constr,
+        parameters = []
+        for parameter_node in self.evaluator.stochastic_inp_param_nodes:
+                dist = parameter_node.value
+                parameters.append(StochasticParameter(parameter_node.name, dist, ref=parameter_node))
+
+        global_parameter_space = StochasticParameterSpace(parameters)
+
+        super().__init__(design_space, param_space=global_parameter_space, uq_method=uq_method, n_obj=n_obj, n_ieq_constr=n_constr,
                          obj_scalar=obj_scalar, ieq_constr_scalar=constr_scalar)
 
         self.obj_is_max = [obj.dir.value > 0 for obj in evaluator.objectives]
@@ -120,7 +110,6 @@ class DSGStochasticArchOptProblem(StochasticArchOptProblem):
 
         # Evaluate architectures for each DSG instance
         if self.n_parallel is not None and self.n_parallel > 1:
-            self.evaluator.uq_method.get_samples(self.evaluator.param_space) # Get samples, so that same seed is used for parallel execution
             executor_class = ProcessPoolExecutor if self.parallel_processes else ThreadPoolExecutor
             with executor_class(max_workers=self.n_parallel) as executor:
                 futures = [executor.submit(self.evaluator.evaluate, dsg) for dsg in dsg_instances]

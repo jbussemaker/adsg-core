@@ -11,14 +11,6 @@
             - _evaluate
             - get_problem
 
-::: adsg_core.optimization.stochastic_evaluator.DSGStochasticEvaluator
-    handler: python
-    options:
-        members:
-            - evaluate
-            - _evaluate
-            - get_problem
-
 ::: adsg_core.optimization.dv_output_defs.DesVar
     handler: python
 
@@ -37,5 +29,5 @@
 ::: adsg_core.optimization.problem.DSGArchOptProblem
     handler: python
 
-::: adsg_core.optimization.stochastic_problem.DSGStochasticArchOptProblem
+::: adsg_core.optimization.stochastic.stochastic_problem.DSGStochasticArchOptProblem
     handler: python
