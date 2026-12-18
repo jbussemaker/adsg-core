@@ -213,7 +213,7 @@ def test_param_space_holds_only_stochastic_parameters(n):
     evaluator = _evaluator(_dsg_with_parameters(n, [stochastic, deterministic]))
 
     assert [node.name for node in evaluator.inp_param_nodes] == ['rho', 'u']  # sorted by name
-    assert [node.name for node in evaluator.stochastic_param_nodes] == ['u']
+    assert [node.name for node in evaluator.stochastic_inp_param_nodes] == ['u']
     assert evaluator.stochastic_evaluator  # a single stochastic parameter is enough
 
     dsg, _, _ = evaluator.get_graph([])
@@ -251,7 +251,7 @@ def test_param_space_follows_the_branch_of_the_instance(beam):
     steel, _, _ = beam.get_graph([0, 3.])
     alu, _, _ = beam.get_graph([1, 3.])
 
-    assert [node.name for node in beam.stochastic_param_nodes] == ['E_alu', 'E_steel', 'load']
+    assert [node.name for node in beam.stochastic_inp_param_nodes] == ['E_alu', 'E_steel', 'load']
     assert set(beam.param_space(steel).parameter_names) == {'E_steel', 'load'}
     assert set(beam.param_space(alu).parameter_names) == {'E_alu', 'load'}
 
@@ -333,7 +333,7 @@ def test_problem_shape_and_parameter_space(constrained_beam):
     assert problem.n_var == len(constrained_beam.des_vars)
     # The problem knows all parameters of the template, an instance only the ones on its branch
     assert problem.param_space.parameter_names == ['E_alu', 'E_steel', 'load']  # rho_factor is deterministic
-    assert [node.name for node in constrained_beam.stochastic_param_nodes] == problem.param_space.parameter_names
+    assert [node.name for node in constrained_beam.stochastic_inp_param_nodes] == problem.param_space.parameter_names
     assert repr(problem)
 
 
@@ -480,7 +480,7 @@ def test_uav_example():
     from adsg_core.examples.robust_uav import RobustUAVStochasticEvaluator
 
     evaluator = RobustUAVStochasticEvaluator(MonteCarlo(25, seed=0), k=2.)
-    assert {node.name for node in evaluator.stochastic_param_nodes} == {'bsfc', 'drag_factor', 'eta_bat', 'headwind'}
+    assert {node.name for node in evaluator.stochastic_inp_param_nodes} == {'bsfc', 'drag_factor', 'eta_bat', 'headwind'}
     assert not evaluator.par_payload.is_stochastic
 
     problem = evaluator.get_problem()

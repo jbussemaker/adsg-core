@@ -74,7 +74,7 @@ class DSGEvaluator(GraphProcessor):
 
     @property
     def stochastic_evaluator(self) -> bool:
-        return len(self.stochastic_param_nodes) > 0
+        return len(self.stochastic_inp_params) > 0
 
     def evaluate(self, dsg: DSGType) -> Tuple[List[EvaluationOutput], List[EvaluationOutput]]:
         """

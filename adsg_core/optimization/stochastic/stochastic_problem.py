@@ -47,20 +47,6 @@ class DSGStochasticArchOptProblem(StochasticArchOptProblem):
     run the parallel evaluations.
 
     Ensure SBArchOpt is installed with uncertainty package: `pip install sb-arch-opt[uncertainty]`
-
-    Example usage:
-
-    ```python
-    from pymoo.optimize import minimize
-    from sb_arch_opt.algo.pymoo_interface import get_nsga2
-
-    evaluator = ...  # Instance of DSGStochasticEvaluator
-
-    algorithm = get_nsga2(pop_size=100)
-    problem = DSGStochasticArchOptProblem(evaluator, param_space, uq_method)
-
-    result = minimize(problem, algorithm, termination=('n_eval', 500))
-    ```
     """
 
     def __init__(self, evaluator: DSGEvaluator,
@@ -78,7 +64,7 @@ class DSGStochasticArchOptProblem(StochasticArchOptProblem):
         design_space = DSGDesignSpace(evaluator)
 
         parameters = []
-        for parameter_node in self.evaluator.stochastic_param_nodes:
+        for parameter_node in self.evaluator.stochastic_inp_param_nodes:
                 dist = parameter_node.value
                 parameters.append(StochasticParameter(parameter_node.name, dist, ref=parameter_node))
 
