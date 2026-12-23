@@ -33,7 +33,6 @@ from adsg_core.graph.adsg import DSGType
 from adsg_core.optimization.hierarchy import *
 from adsg_core.optimization.assign_enc.time_limiter import run_timeout
 from adsg_core.optimization.assign_enc.assignment_manager import AssignmentManagerBase
-from sb_arch_opt.uncertainty import EvaluationOutput, StochasticParameter, StochasticParameterSpace
 
 __all__ = ['GraphProcessor', 'MetricType', 'SelChoiceEncoderType']
 
@@ -193,6 +192,10 @@ class GraphProcessor:
     @cached_property
     def inp_params(self):
         return self._get_inp_params()
+
+    @cached_property
+    def stochastic_inp_params(self):
+        return self._get_inp_params(only_stochastic=True)
 
     @cached_property
     def objectives(self) -> List[Objective]:
@@ -388,18 +391,8 @@ class GraphProcessor:
         return sorted(self.graph.get_nodes_by_type(InputParameterNode), key=lambda n: n.name)
 
     @cached_property
-    def param_space(self) -> StochasticParameterSpace:
-        """
-        Return a stochastic parameter space corresponding to all the parameters defined during initialization.
-        Handles both stochastic and deterministic parameters.
-        """
-        parameters = []
-        for parameter_node in self.inp_param_nodes:
-            if parameter_node.is_stochastic:
-                dist = parameter_node.value
-                parameters.append(StochasticParameter(parameter_node.name, dist, ref=parameter_node))
-
-        return StochasticParameterSpace(parameters)
+    def stochastic_inp_param_nodes(self) -> List[InputParameterNode]:
+        return [node for node in self.inp_param_nodes if node.is_stochastic]
 
     @cached_property
     def metric_nodes(self) -> List[MetricNode]:
@@ -439,9 +432,11 @@ class GraphProcessor:
         """A metric can be a constraint if a reference value has been defined."""
         return metric_node.dir is not None and metric_node.ref is not None
 
-    def _get_inp_params(self) -> List[InpParam]:
+    def _get_inp_params(self, only_stochastic=False) -> List[InpParam]:
         inp_params = []
         for inp_param_node in self.inp_param_nodes:
+            if only_stochastic and not inp_param_node.is_stochastic:
+                continue
             inp_param = InpParam.from_inp_param_node(inp_param_node)
             inp_params.append(inp_param)
 
